@@ -1700,10 +1700,12 @@
             timestamp: new Date().toISOString(),
             lessonId: CFG.lessonId || "", lessonTitle: CFG.title || "",
             schoolYear: CFG.schoolYear || "",
+            singleAttemptOnly: !!CFG.singleAttemptOnly,
             studentName: studentInfo.name, className: studentInfo.className,
             firstTryCount: c1, secondTryCount: c2, correctCount: totalCorrect,
             wrongCount: wrong, totalCount: total, evaluation: evalLabel
           };
+          markLocalAttemptCompleted(studentInfo.name, studentInfo.className, { correctCount: totalCorrect, totalCount: total, evaluation: evalLabel });
           sendResultToBackend(lastRecord);
         }
       }
@@ -1788,17 +1790,89 @@
       video.addEventListener("timeupdate", function () { onTick(video.currentTime || 0, video.duration || 0); });
       video.addEventListener("ended", onVideoEnded);
 
+      function getAttemptLocalKey() {
+        return "vqs_done_" + String((CFG && (CFG.lessonId || CFG.title)) || PLAY_ID || "lesson").replace(/[^a-zA-Z0-9_-]/g, "_");
+      }
+      function normPersonKey(s) {
+        return String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+      }
+      function getLocalDoneMap() {
+        try { return JSON.parse(localStorage.getItem(getAttemptLocalKey()) || "{}") || {}; } catch (e) { return {}; }
+      }
+      function markLocalAttemptCompleted(name, cls, info) {
+        if (!CFG || !CFG.singleAttemptOnly || !name || !cls) return;
+        try {
+          const map = getLocalDoneMap();
+          map[normPersonKey(name) + "||" + normPersonKey(cls)] = info || { done: true };
+          localStorage.setItem(getAttemptLocalKey(), JSON.stringify(map));
+        } catch (e) {}
+      }
+      function clearLocalAttemptCompleted(name, cls) {
+        try {
+          const map = getLocalDoneMap();
+          delete map[normPersonKey(name) + "||" + normPersonKey(cls)];
+          localStorage.setItem(getAttemptLocalKey(), JSON.stringify(map));
+        } catch (e) {}
+      }
+      async function checkAlreadyAttempted(name, cls) {
+        const personKey = normPersonKey(name) + "||" + normPersonKey(cls);
+        const endpoint = (CFG && CFG.appsScriptUrl) || API_URL;
+        if (endpoint && endpoint.startsWith("https://")) {
+          try {
+            const qs = "?action=checkStudentAttempt"
+              + "&lessonId=" + encodeURIComponent((CFG && CFG.lessonId) || PLAY_ID || "")
+              + "&lessonTitle=" + encodeURIComponent((CFG && CFG.title) || "")
+              + "&studentName=" + encodeURIComponent(name)
+              + "&className=" + encodeURIComponent(cls)
+              + "&schoolYear=" + encodeURIComponent((CFG && CFG.schoolYear) || "");
+            const res = await fetch(endpoint + qs);
+            const json = await res.json();
+            if (json && json.status === "ok") {
+              if (!json.attempted) clearLocalAttemptCompleted(name, cls);
+              return json;
+            }
+          } catch (e) {}
+        }
+        const localMap = getLocalDoneMap();
+        if (localMap[personKey]) return { status: "ok", attempted: true, record: localMap[personKey] };
+        return { status: "ok", attempted: false };
+      }
+
       function getSelectedStudentClass() {
         const sel = document.getElementById("studentClassSelect");
         if (sel && !sel.classList.contains("hidden")) return sel.value.trim();
         return document.getElementById("studentClassInput").value.trim();
       }
-      function startLesson() {
+      async function startLesson() {
         const name = document.getElementById("studentNameInput").value.trim();
         const cls = getSelectedStudentClass();
         const err = document.getElementById("studentModalError");
         if (!name || !cls) { err.textContent = "Vui lòng nhập đầy đủ Họ và tên và chọn/nhập Lớp."; err.classList.remove("hidden"); return; }
         err.classList.add("hidden");
+
+        if (CFG && CFG.singleAttemptOnly) {
+          const btn = document.getElementById("startLessonBtn");
+          const oldTxt = btn.textContent;
+          btn.disabled = true;
+          btn.textContent = "Đang kiểm tra...";
+          try {
+            const chk = await checkAlreadyAttempted(name, cls);
+            if (chk && chk.attempted) {
+              const rec = chk.record || {};
+              const detail = (rec.totalCount != null)
+                ? (" (Kết quả: " + (rec.correctCount || 0) + "/" + rec.totalCount + " câu" + (rec.evaluation ? (" • " + rec.evaluation) : "") + ")")
+                : "";
+              err.textContent = "Bạn đã làm bài này rồi! (" + name + " • " + cls + ")" + detail + ". Giáo viên chỉ cho phép làm 1 lần.";
+              err.classList.remove("hidden");
+              btn.disabled = false;
+              btn.textContent = oldTxt;
+              return;
+            }
+          } catch (e) {}
+          btn.disabled = false;
+          btn.textContent = oldTxt;
+        }
+
         studentInfo = { name: name, className: cls };
         document.getElementById("studentDisplayLabel").textContent = name + " • " + cls + (CFG.schoolYear ? (" • " + CFG.schoolYear) : "");
         document.getElementById("studentHeaderPill").classList.remove("hidden");
