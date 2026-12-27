@@ -374,6 +374,12 @@
       margin:0 0 clamp(12px, 1.4vw, 18px);
       line-height:1.45;
     }
+    .q-image-wrap { margin:0 0 clamp(12px, 1.4vw, 18px); text-align:center; }
+    .q-image { max-width:100%; max-height:clamp(170px, 34dvh, 380px); object-fit:contain; border-radius:11px; border:1px solid var(--border); background:#fff; cursor:zoom-in; display:block; margin:0 auto; box-shadow:0 4px 14px rgba(15,23,42,.08); }
+    .q-image-hint { font-size:clamp(11.5px, 0.8vw + 4px, 14px); color:var(--text-muted); margin-top:5px; }
+    .img-lightbox { position:fixed; inset:0; background:rgba(15,23,42,.92); backdrop-filter:blur(4px); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px; gap:12px; z-index:240; }
+    .img-lightbox img { max-width:94vw; max-height:84vh; max-height:84dvh; object-fit:contain; border-radius:11px; background:#fff; box-shadow:0 20px 50px rgba(0,0,0,.5); }
+    #videoWrapper:fullscreen .img-lightbox, #videoWrapper:-webkit-full-screen .img-lightbox { position:absolute; inset:0; }
     .mcq-list { display:flex; flex-direction:column; gap:clamp(8px, 1vw, 12px); }
     .mcq-option {
       display:flex;
@@ -543,6 +549,7 @@
     @media (min-width: 1600px) {
       .container { max-width:min(92vw, 1680px); }
       .modal-box { max-width:min(86vw, 940px); }
+      .q-image { max-height:460px; }
       .icon-btn { min-width:52px; min-height:52px; }
       .btn { min-height:52px; padding:12px 24px; }
       .tf-table input[type="radio"] { width:26px; height:26px; }
@@ -621,6 +628,10 @@
           </div>
           <div class="modal-body">
             <p id="qModalPrompt" class="q-prompt"></p>
+            <div id="qModalImageWrap" class="q-image-wrap hidden">
+              <img id="qModalImage" class="q-image" alt="Hình minh họa câu hỏi" title="Bấm để phóng to ảnh" tabindex="0" role="button" />
+              <div class="q-image-hint">Bấm hoặc chạm vào ảnh để phóng to xem rõ hơn</div>
+            </div>
             <div id="qModalBody"></div>
             <div id="qModalFeedback" class="feedback-box hidden"></div>
           </div>
@@ -630,6 +641,11 @@
             <button id="continueVideoBtn" class="btn btn-success hidden" type="button">Tiếp tục xem video</button>
           </div>
         </div>
+      </div>
+
+      <div id="imgLightboxModal" class="img-lightbox hidden" role="dialog" aria-modal="true">
+        <img id="imgLightboxImg" src="" alt="Phóng to hình minh họa" />
+        <button id="closeLightboxBtn" class="btn btn-primary" type="button">Đóng phóng to</button>
       </div>
     </section>
 
@@ -1281,6 +1297,15 @@
         document.getElementById("qModalBadge").textContent = "Câu hỏi " + (idx + 1) + " / " + QUESTIONS.length;
         document.getElementById("qModalAttempt").textContent = "Lượt " + (st.attempts + 1) + " / 2";
         document.getElementById("qModalPrompt").textContent = q.prompt;
+        const imgWrap = document.getElementById("qModalImageWrap");
+        const imgEl = document.getElementById("qModalImage");
+        if (q.image) {
+          imgEl.src = q.image;
+          imgWrap.classList.remove("hidden");
+        } else {
+          imgEl.removeAttribute("src");
+          imgWrap.classList.add("hidden");
+        }
 
         const bodyEl = document.getElementById("qModalBody");
         bodyEl.innerHTML = "";
@@ -1501,6 +1526,7 @@
       });
 
       document.getElementById("continueVideoBtn").addEventListener("click", function () {
+        document.getElementById("imgLightboxModal").classList.add("hidden");
         document.getElementById("questionModal").classList.add("hidden");
         activeQuestion = null;
         const dur = getDur();
@@ -1756,6 +1782,21 @@
           showBootError("Không thể kết nối máy chủ bài học", "Vui lòng kiểm tra kết nối Internet rồi bấm Thử tải lại. (" + err.message + ")");
         }
       }
+
+      function openImgLightbox(src) {
+        if (!src) return;
+        document.getElementById("imgLightboxImg").src = src;
+        document.getElementById("imgLightboxModal").classList.remove("hidden");
+      }
+      function closeImgLightbox() {
+        document.getElementById("imgLightboxModal").classList.add("hidden");
+        document.getElementById("imgLightboxImg").removeAttribute("src");
+      }
+      document.getElementById("qModalImage").addEventListener("click", function () { openImgLightbox(this.src); });
+      document.getElementById("qModalImage").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openImgLightbox(this.src); } });
+      document.getElementById("closeLightboxBtn").addEventListener("click", closeImgLightbox);
+      document.getElementById("imgLightboxModal").addEventListener("click", function (e) { if (e.target.id === "imgLightboxModal") closeImgLightbox(); });
+      document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !document.getElementById("imgLightboxModal").classList.contains("hidden")) closeImgLightbox(); });
 
       bootPlayer();
     })();
