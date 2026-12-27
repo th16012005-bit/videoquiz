@@ -410,6 +410,28 @@
     .mcq-option.wrong-choice { border-color:var(--danger); background:var(--danger-soft); }
     .mcq-option.wrong-choice .mcq-letter { background:var(--danger); color:#fff; border-color:var(--danger); }
 
+    /* Drag & Drop Question Styles */
+    .dd-wrap { display:flex; flex-direction:column; gap:clamp(10px, 1.2vw, 14px); }
+    .dd-tip { font-size:clamp(12px, 0.85vw + 4px, 15px); color:var(--text-muted); background:var(--surface-soft); border:1px dashed var(--border); padding:8px 11px; border-radius:9px; }
+    .dd-match-list { display:flex; flex-direction:column; gap:clamp(8px, 1vw, 12px); }
+    .dd-match-row { display:grid; grid-template-columns:minmax(0, 1fr) minmax(150px, 1fr); gap:10px; align-items:center; padding:clamp(9px, 1vw, 13px) clamp(10px, 1.2vw, 15px); border:1px solid var(--border); border-radius:11px; background:var(--surface-soft); }
+    .dd-target-label { font-size:clamp(14px, 1vw + 5px, 19px); font-weight:700; color:var(--text); }
+    .dd-blank-text { font-size:clamp(15px, 1.15vw + 5px, 21px); line-height:2.25; padding:clamp(11px, 1.3vw, 16px); border-radius:12px; background:var(--surface-soft); border:1px solid var(--border); }
+    .dd-slot { min-height:44px; padding:7px 12px; border:2px dashed #94a3b8; border-radius:10px; background:var(--surface); display:inline-flex; align-items:center; justify-content:center; text-align:center; cursor:pointer; font-size:clamp(13px, 0.95vw + 4px, 18px); color:var(--text-muted); transition:all .14s; }
+    .dd-slot.dd-inline { min-width:110px; vertical-align:middle; margin:2px 4px; padding:5px 11px; min-height:38px; }
+    .dd-slot.dd-over { border-color:var(--accent); background:#dbeafe; transform:scale(1.02); }
+    .dd-slot.dd-filled { border-style:solid; border-color:var(--accent); background:#eff6ff; color:var(--text); font-weight:700; }
+    .dd-slot.dd-correct { border-style:solid; border-color:var(--success); background:var(--success-soft); color:#14532d; }
+    .dd-slot.dd-wrong { border-style:solid; border-color:var(--danger); background:var(--danger-soft); color:#7f1d1d; }
+    .dd-bank-title { font-size:clamp(11.5px, 0.8vw + 4px, 14px); font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:.03em; }
+    .dd-bank { display:flex; flex-wrap:wrap; gap:8px; padding:11px; border-radius:12px; border:1.5px solid var(--border); background:var(--surface-soft); min-height:56px; }
+    .dd-chip { display:inline-flex; align-items:center; padding:8px 14px; min-height:42px; border-radius:10px; border:2px solid #cbd5e1; background:var(--surface); color:var(--text); font-weight:700; font-size:clamp(13.5px, 1vw + 4px, 18px); cursor:grab; user-select:none; touch-action:none; box-shadow:0 2px 6px rgba(15,23,42,.06); }
+    .dd-chip:hover { border-color:var(--accent); }
+    .dd-chip.dd-selected { border-color:var(--accent); background:var(--accent); color:#fff; box-shadow:0 4px 12px rgba(29,78,216,.28); }
+    .dd-chip.dd-locked, .dd-slot.dd-locked { pointer-events:none; opacity:.88; }
+    .dd-ghost { position:fixed; z-index:999; pointer-events:none; padding:8px 14px; border-radius:10px; background:var(--accent); color:#fff; font-weight:700; font-size:15px; box-shadow:0 12px 28px rgba(15,23,42,.32); transform:translate(-50%,-50%) scale(1.04); }
+    @media (max-width: 560px) { .dd-match-row { grid-template-columns:1fr; } }
+
     .tf-table { width:100%; border-collapse:collapse; border:1px solid var(--border); }
     .tf-table th, .tf-table td {
       padding:clamp(9px, 1vw, 13px) clamp(8px, 1.1vw, 14px);
@@ -643,10 +665,13 @@
 
   <div id="studentModal" class="overlay-fixed hidden" role="dialog" aria-modal="true">
     <div class="modal-box" style="max-width:min(94vw, 480px);">
-      <div class="modal-header"><h2 class="card-title">Thông tin học sinh</h2></div>
+      <div class="modal-header">
+        <h2 class="card-title">Thông tin học sinh</h2>
+        <span id="studentModalYearBadge" class="badge-tag hidden"></span>
+      </div>
       <div class="modal-body">
         <p style="margin:0 0 14px;font-size:clamp(13.5px, 0.95vw + 5px, 16px);color:var(--text-muted);">
-          Nhập đầy đủ <strong>Họ và tên</strong> và <strong>Lớp</strong> để bắt đầu xem video và trả lời câu hỏi.
+          Nhập đầy đủ <strong>Họ và tên</strong> và chọn/nhập <strong>Lớp</strong> để bắt đầu xem video và trả lời câu hỏi.
         </p>
         <div class="form-group">
           <label class="form-label" for="studentNameInput">Họ và tên học sinh</label>
@@ -654,6 +679,7 @@
         </div>
         <div class="form-group">
           <label class="form-label" for="studentClassInput">Lớp</label>
+          <select id="studentClassSelect" class="input-control hidden"></select>
           <input id="studentClassInput" class="input-control" type="text" placeholder="Ví dụ: 8A1" />
         </div>
         <div id="studentModalError" class="feedback-box danger hidden"></div>
@@ -686,6 +712,7 @@
       let questionStates = {};
       let activeQuestion = null;
       let selectedMcqIdx = null;
+      let activeDdCtrl = null;
       let isAnswerLocked = false;
       let maxAllowedByVid = {};
       let isSummaryShown = false;
@@ -917,7 +944,7 @@
               onReady: function () {
                 renderTimelineMarkers();
                 timeDisplay.textContent = "00:00 / " + formatTime(getDur());
-                if (autoPlay && studentInfo.name) doPlay();
+                if (autoPlay && (CFG.requireStudentInfo === false || studentInfo.name)) doPlay();
               },
               onStateChange: function (ev) {
                 updatePlayIcons();
@@ -935,7 +962,7 @@
             video.classList.remove("hidden");
             video.src = blobUrl;
             video.load();
-            if (autoPlay && studentInfo.name) video.play().catch(function () {});
+            if (autoPlay && (CFG.requireStudentInfo === false || studentInfo.name)) video.play().catch(function () {});
           } catch (err) {
             videoLoadingText.textContent = "Lỗi tải video: " + err.message;
             showToast("Không tải được video: " + err.message, "error");
@@ -944,7 +971,7 @@
           video.classList.remove("hidden");
           video.src = v.videoUrl || "";
           video.load();
-          if (autoPlay && studentInfo.name) video.play().catch(function () {});
+          if (autoPlay && (CFG.requireStudentInfo === false || studentInfo.name)) video.play().catch(function () {});
         }
       }
 
@@ -1001,9 +1028,253 @@
         document.querySelectorAll("#qModalBody input").forEach(function (el) { el.disabled = locked; });
       }
 
+      function createStudentDragDropWidget(bodyEl, promptEl, q) {
+        const isBlankMode = q.ddMode === "blank" || (!Array.isArray(q.pairs) && /\{\{[^}]+\}\}/.test(q.prompt || ""));
+        let pairs = Array.isArray(q.pairs) ? q.pairs.filter(function (p) { return p && p.answer; }) : [];
+        if (isBlankMode && !pairs.length) {
+          pairs = Array.from(String(q.prompt || "").matchAll(/\{\{([^}]+)\}\}/g)).map(function (m, i) { return { target: "Ô " + (i + 1), answer: m[1].trim() }; });
+        }
+        if (isBlankMode && promptEl) promptEl.textContent = "Kéo thả đáp án thích hợp vào các vị trí trống bên dưới:";
+
+        const rawChips = pairs.map(function (p) { return String(p.answer); }).concat(Array.isArray(q.distractors) ? q.distractors.map(String) : []).filter(Boolean);
+        const chips = rawChips.map(function (text, idx) { return { uid: idx, text: text }; });
+        for (let i = chips.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = chips[i]; chips[i] = chips[j]; chips[j] = tmp;
+        }
+
+        const placements = pairs.map(function () { return null; });
+        let selectedUid = null;
+        let locked = false;
+        let draggingUid = null;
+
+        const wrap = document.createElement("div");
+        wrap.className = "dd-wrap";
+        wrap.innerHTML = '<div class="dd-tip">Kéo thẻ (hoặc chạm chọn thẻ rồi chạm vào ô vị trí) để thả vào chỗ đúng. Chạm vào thẻ đã đặt để gỡ ra.</div>';
+        const slotsArea = document.createElement("div");
+        const bankTitle = document.createElement("div");
+        bankTitle.className = "dd-bank-title";
+        bankTitle.textContent = "Kho thẻ đáp án";
+        const bankEl = document.createElement("div");
+        bankEl.className = "dd-bank";
+        wrap.appendChild(slotsArea);
+        wrap.appendChild(bankTitle);
+        wrap.appendChild(bankEl);
+        bodyEl.appendChild(wrap);
+
+        function getChipByUid(uid) { return chips.find(function (c) { return c.uid === uid; }) || null; }
+        function placeChipInSlot(uid, slotIdx) {
+          if (locked || uid == null || slotIdx < 0 || slotIdx >= placements.length) return;
+          const oldSlot = placements.indexOf(uid);
+          const existingInTarget = placements[slotIdx];
+          if (oldSlot !== -1 && oldSlot !== slotIdx) placements[oldSlot] = existingInTarget;
+          placements[slotIdx] = uid;
+          selectedUid = null;
+          renderDd();
+        }
+        function removeChipFromSlot(slotIdx) {
+          if (locked || placements[slotIdx] == null) return;
+          placements[slotIdx] = null;
+          selectedUid = null;
+          renderDd();
+        }
+
+        function attachTouchDrag(el, uid, fromSlotIdx) {
+          let startX = 0, startY = 0, moved = false, ghost = null, lastOverSlot = null;
+          el.addEventListener("touchstart", function (e) {
+            if (locked || !e.touches || !e.touches[0]) return;
+            startX = e.touches[0].clientX; startY = e.touches[0].clientY; moved = false;
+          }, { passive: true });
+          el.addEventListener("touchmove", function (e) {
+            if (locked || !e.touches || !e.touches[0]) return;
+            const t = e.touches[0];
+            if (!moved && (Math.abs(t.clientX - startX) > 8 || Math.abs(t.clientY - startY) > 8)) {
+              moved = true;
+              ghost = document.createElement("div");
+              ghost.className = "dd-ghost";
+              const ch = getChipByUid(uid);
+              ghost.textContent = ch ? ch.text : "";
+              document.body.appendChild(ghost);
+            }
+            if (moved && ghost) {
+              e.preventDefault();
+              ghost.style.left = t.clientX + "px";
+              ghost.style.top = t.clientY + "px";
+              const hit = document.elementFromPoint(t.clientX, t.clientY);
+              const slotEl = hit && hit.closest ? hit.closest(".dd-slot") : null;
+              if (lastOverSlot && lastOverSlot !== slotEl) lastOverSlot.classList.remove("dd-over");
+              if (slotEl) slotEl.classList.add("dd-over");
+              lastOverSlot = slotEl;
+            }
+          }, { passive: false });
+          el.addEventListener("touchend", function (e) {
+            if (lastOverSlot) { lastOverSlot.classList.remove("dd-over"); lastOverSlot = null; }
+            if (ghost) { ghost.remove(); ghost = null; }
+            if (moved && !locked && e.changedTouches && e.changedTouches[0]) {
+              const t = e.changedTouches[0];
+              const hit = document.elementFromPoint(t.clientX, t.clientY);
+              const slotEl = hit && hit.closest ? hit.closest(".dd-slot") : null;
+              if (slotEl && slotEl.dataset.slotIdx != null) placeChipInSlot(uid, Number(slotEl.dataset.slotIdx));
+              else if (fromSlotIdx >= 0 && hit && hit.closest && hit.closest(".dd-bank")) removeChipFromSlot(fromSlotIdx);
+            }
+            moved = false;
+          });
+        }
+
+        function wireSlotEl(slotEl, slotIdx) {
+          slotEl.dataset.slotIdx = String(slotIdx);
+          slotEl.setAttribute("tabindex", locked ? "-1" : "0");
+          const uid = placements[slotIdx];
+          if (uid !== null) {
+            const ch = getChipByUid(uid);
+            slotEl.classList.add("dd-filled");
+            slotEl.textContent = ch ? ch.text : "";
+            slotEl.draggable = !locked;
+            slotEl.addEventListener("dragstart", function (e) {
+              if (locked) { e.preventDefault(); return; }
+              draggingUid = uid;
+              try { e.dataTransfer.setData("text/plain", String(uid)); } catch (err) {}
+            });
+            attachTouchDrag(slotEl, uid, slotIdx);
+          } else {
+            slotEl.textContent = selectedUid !== null ? "Chạm để thả vào đây" : "Thả đáp án vào đây";
+          }
+          if (locked) slotEl.classList.add("dd-locked");
+          slotEl.addEventListener("dragover", function (e) { if (!locked) { e.preventDefault(); slotEl.classList.add("dd-over"); } });
+          slotEl.addEventListener("dragleave", function () { slotEl.classList.remove("dd-over"); });
+          slotEl.addEventListener("drop", function (e) {
+            if (locked) return;
+            e.preventDefault();
+            slotEl.classList.remove("dd-over");
+            let dUid = draggingUid;
+            try { const raw = e.dataTransfer.getData("text/plain"); if (raw !== "") dUid = Number(raw); } catch (err) {}
+            draggingUid = null;
+            if (dUid !== null && !Number.isNaN(dUid)) placeChipInSlot(dUid, slotIdx);
+          });
+          const onAct = function () {
+            if (locked) return;
+            if (selectedUid !== null) placeChipInSlot(selectedUid, slotIdx);
+            else if (placements[slotIdx] !== null) removeChipFromSlot(slotIdx);
+          };
+          slotEl.addEventListener("click", onAct);
+          slotEl.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onAct(); } });
+        }
+
+        bankEl.addEventListener("dragover", function (e) { if (!locked) e.preventDefault(); });
+        bankEl.addEventListener("drop", function (e) {
+          if (locked) return;
+          e.preventDefault();
+          let dUid = draggingUid;
+          try { const raw = e.dataTransfer.getData("text/plain"); if (raw !== "") dUid = Number(raw); } catch (err) {}
+          draggingUid = null;
+          const oldSlot = placements.indexOf(dUid);
+          if (oldSlot !== -1) removeChipFromSlot(oldSlot);
+        });
+
+        function renderDd(markMode) {
+          slotsArea.innerHTML = "";
+          if (isBlankMode) {
+            const para = document.createElement("div");
+            para.className = "dd-blank-text";
+            const rawPrompt = String(q.prompt || "");
+            const rx = /\{\{([^}]+)\}\}/g;
+            let lastIdx = 0, sIdx = 0, m;
+            while ((m = rx.exec(rawPrompt)) !== null) {
+              if (m.index > lastIdx) para.appendChild(document.createTextNode(rawPrompt.slice(lastIdx, m.index)));
+              const slotEl = document.createElement("span");
+              slotEl.className = "dd-slot dd-inline";
+              wireSlotEl(slotEl, sIdx);
+              para.appendChild(slotEl);
+              sIdx++;
+              lastIdx = m.index + m[0].length;
+            }
+            if (lastIdx < rawPrompt.length) para.appendChild(document.createTextNode(rawPrompt.slice(lastIdx)));
+            slotsArea.appendChild(para);
+          } else {
+            const list = document.createElement("div");
+            list.className = "dd-match-list";
+            pairs.forEach(function (p, i) {
+              const row = document.createElement("div");
+              row.className = "dd-match-row";
+              const lbl = document.createElement("div");
+              lbl.className = "dd-target-label";
+              lbl.textContent = p.target || ("Vị trí " + (i + 1));
+              const slotEl = document.createElement("div");
+              slotEl.className = "dd-slot";
+              wireSlotEl(slotEl, i);
+              row.appendChild(lbl);
+              row.appendChild(slotEl);
+              list.appendChild(row);
+            });
+            slotsArea.appendChild(list);
+          }
+
+          if (markMode === "correct" || markMode === "final_wrong") {
+            slotsArea.querySelectorAll(".dd-slot").forEach(function (el, i) {
+              const ch = getChipByUid(placements[i]);
+              const okSlot = ch && String(ch.text).trim() === String(pairs[i].answer).trim();
+              el.classList.remove("dd-filled");
+              el.classList.add(okSlot ? "dd-correct" : "dd-wrong");
+            });
+          }
+
+          bankEl.innerHTML = "";
+          const placedSet = new Set(placements.filter(function (x) { return x !== null; }));
+          let remaining = 0;
+          chips.forEach(function (ch) {
+            if (placedSet.has(ch.uid)) return;
+            remaining++;
+            const chipEl = document.createElement("div");
+            chipEl.className = "dd-chip" + (selectedUid === ch.uid ? " dd-selected" : "") + (locked ? " dd-locked" : "");
+            chipEl.textContent = ch.text;
+            chipEl.setAttribute("role", "button");
+            chipEl.setAttribute("tabindex", locked ? "-1" : "0");
+            chipEl.draggable = !locked;
+            chipEl.addEventListener("dragstart", function (e) {
+              if (locked) { e.preventDefault(); return; }
+              draggingUid = ch.uid;
+              try { e.dataTransfer.setData("text/plain", String(ch.uid)); } catch (err) {}
+            });
+            attachTouchDrag(chipEl, ch.uid, -1);
+            const onPick = function () {
+              if (locked) return;
+              selectedUid = (selectedUid === ch.uid) ? null : ch.uid;
+              renderDd();
+            };
+            chipEl.addEventListener("click", onPick);
+            chipEl.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(); } });
+            bankEl.appendChild(chipEl);
+          });
+          if (remaining === 0) {
+            bankEl.innerHTML = '<span style="font-size:13px;color:var(--text-muted);align-self:center;">Đã đặt hết các thẻ vào vị trí.</span>';
+          }
+          renderMath(wrap);
+        }
+
+        renderDd();
+        return {
+          pairsCount: pairs.length,
+          firstFocus: function () { return bankEl.querySelector(".dd-chip"); },
+          validateAndCheck: function () {
+            if (placements.some(function (x) { return x === null; })) return { ready: false };
+            const allOk = pairs.every(function (p, i) {
+              const ch = getChipByUid(placements[i]);
+              return ch && String(ch.text).trim() === String(p.answer).trim();
+            });
+            return { ready: true, ok: allOk };
+          },
+          setLocked: function (val, markMode) { locked = Boolean(val); selectedUid = null; renderDd(markMode); },
+          reset: function () { locked = false; selectedUid = null; for (let i = 0; i < placements.length; i++) placements[i] = null; renderDd(); },
+          getAnswerSummary: function () {
+            return pairs.map(function (p, i) { return isBlankMode ? ("(" + (i + 1) + ") " + p.answer) : (p.target + " → " + p.answer); }).join(" | ");
+          }
+        };
+      }
+
       function openQuestionModal(q) {
         activeQuestion = q;
         selectedMcqIdx = null;
+        activeDdCtrl = null;
         isAnswerLocked = false;
         const idx = QUESTIONS.findIndex(function (item) { return item.id === q.id; });
         const st = questionStates[q.id];
@@ -1045,26 +1316,61 @@
           });
           bodyEl.appendChild(list);
         } else if (q.type === "true_false") {
-          const table = document.createElement("table");
-          table.className = "tf-table";
-          table.innerHTML = '<thead><tr><th>Nội dung</th><th class="center">Đúng</th><th class="center">Sai</th></tr></thead><tbody></tbody>';
-          const tbody = table.querySelector("tbody");
-          ["a)", "b)", "c)", "d)"].forEach(function (lbl, i) {
-            const it = (q.items && q.items[i]) || { text: "" };
-            const tr = document.createElement("tr");
-            tr.innerHTML = '<td class="tf-stmt"></td><td class="center"><input type="radio" name="tf_' + i + '" value="true" /></td><td class="center"><input type="radio" name="tf_' + i + '" value="false" /></td>';
-            tr.querySelector(".tf-stmt").textContent = lbl + " " + it.text;
-            tr.querySelectorAll("td.center").forEach(function (td) {
-              td.addEventListener("click", function () {
+          const tfItems = (q.items && q.items.length) ? q.items : [{ text: "", answer: true }];
+          if (tfItems.length === 1) {
+            if (tfItems[0].text) {
+              const sub = document.createElement("div");
+              sub.style.cssText = "margin-bottom:12px;font-size:clamp(14px, 1vw + 5px, 18px);color:var(--text-muted);";
+              sub.textContent = tfItems[0].text;
+              bodyEl.appendChild(sub);
+            }
+            const list = document.createElement("div");
+            list.className = "mcq-list";
+            [["Đ", "Đúng"], ["S", "Sai"]].forEach(function (pair, i) {
+              const item = document.createElement("div");
+              item.className = "mcq-option";
+              item.setAttribute("role", "button");
+              item.setAttribute("tabindex", "0");
+              item.innerHTML = '<span class="mcq-letter">' + pair[0] + '</span><span class="mcq-text">' + pair[1] + '</span>';
+              const choose = function () {
                 if (isAnswerLocked) return;
-                const r = td.querySelector('input[type="radio"]');
-                if (r && !r.disabled) r.checked = true;
+                selectedMcqIdx = i;
+                list.querySelectorAll(".mcq-option").forEach(function (el) { el.classList.remove("selected"); });
+                item.classList.add("selected");
+              };
+              item.addEventListener("click", choose);
+              item.addEventListener("keydown", function (e) {
+                if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); }
               });
+              if (i === 0) firstFocusEl = item;
+              list.appendChild(item);
             });
-            if (i === 0) firstFocusEl = tr.querySelector('input[type="radio"]');
-            tbody.appendChild(tr);
-          });
-          bodyEl.appendChild(table);
+            bodyEl.appendChild(list);
+          } else {
+            const table = document.createElement("table");
+            table.className = "tf-table";
+            table.innerHTML = '<thead><tr><th>Nội dung</th><th class="center">Đúng</th><th class="center">Sai</th></tr></thead><tbody></tbody>';
+            const tbody = table.querySelector("tbody");
+            const labels = ["a)", "b)", "c)", "d)"];
+            tfItems.forEach(function (it, i) {
+              const tr = document.createElement("tr");
+              tr.innerHTML = '<td class="tf-stmt"></td><td class="center"><input type="radio" name="tf_' + i + '" value="true" /></td><td class="center"><input type="radio" name="tf_' + i + '" value="false" /></td>';
+              tr.querySelector(".tf-stmt").textContent = (labels[i] || ((i + 1) + ")")) + " " + (it.text || "");
+              tr.querySelectorAll("td.center").forEach(function (td) {
+                td.addEventListener("click", function () {
+                  if (isAnswerLocked) return;
+                  const r = td.querySelector('input[type="radio"]');
+                  if (r && !r.disabled) r.checked = true;
+                });
+              });
+              if (i === 0) firstFocusEl = tr.querySelector('input[type="radio"]');
+              tbody.appendChild(tr);
+            });
+            bodyEl.appendChild(table);
+          }
+        } else if (q.type === "drag_drop") {
+          activeDdCtrl = createStudentDragDropWidget(bodyEl, document.getElementById("qModalPrompt"), q);
+          firstFocusEl = activeDdCtrl.firstFocus();
         } else {
           const inp = document.createElement("input");
           inp.id = "shortStudentInput"; inp.type = "text"; inp.className = "input-control";
@@ -1093,15 +1399,24 @@
           if (selectedMcqIdx === null) { showToast("Vui lòng chọn một đáp án!", "error"); return; }
           isCorrect = selectedMcqIdx === Number(q.answer);
         } else if (q.type === "true_false") {
-          const items = q.items || [];
-          let allAnswered = true, allMatch = true;
-          for (let i = 0; i < items.length; i++) {
-            const chk = document.querySelector('input[name="tf_' + i + '"]:checked');
-            if (!chk) { allAnswered = false; break; }
-            if ((chk.value === "true") !== Boolean(items[i].answer)) allMatch = false;
+          const items = (q.items && q.items.length) ? q.items : [{ text: "", answer: true }];
+          if (items.length === 1) {
+            if (selectedMcqIdx === null) { showToast("Vui lòng chọn Đúng hoặc Sai!", "error"); return; }
+            isCorrect = (selectedMcqIdx === 0) === Boolean(items[0].answer);
+          } else {
+            let allAnswered = true, allMatch = true;
+            for (let i = 0; i < items.length; i++) {
+              const chk = document.querySelector('input[name="tf_' + i + '"]:checked');
+              if (!chk) { allAnswered = false; break; }
+              if ((chk.value === "true") !== Boolean(items[i].answer)) allMatch = false;
+            }
+            if (!allAnswered) { showToast("Vui lòng chọn Đúng hoặc Sai cho đủ " + items.length + " ý!", "error"); return; }
+            isCorrect = allMatch;
           }
-          if (!allAnswered) { showToast("Vui lòng chọn Đúng hoặc Sai cho cả 4 ý!", "error"); return; }
-          isCorrect = allMatch;
+        } else if (q.type === "drag_drop" && activeDdCtrl) {
+          const chk = activeDdCtrl.validateAndCheck();
+          if (!chk.ready) { showToast("Vui lòng kéo thả đủ đáp án vào " + activeDdCtrl.pairsCount + " vị trí!", "error"); return; }
+          isCorrect = chk.ok;
         } else {
           const val = document.getElementById("shortStudentInput")?.value || "";
           if (!val.trim()) { showToast("Vui lòng nhập câu trả lời!", "error"); return; }
@@ -1112,10 +1427,13 @@
         isAnswerLocked = true;
         setModalInputsLocked(true);
         const mcqEls = document.querySelectorAll("#qModalBody .mcq-option");
+        const isSingleTf = q.type === "true_false" && ((q.items || []).length <= 1);
+        const correctOptIdx = q.type === "mcq" ? Number(q.answer) : (isSingleTf ? (Boolean(q.items && q.items[0] && q.items[0].answer) ? 0 : 1) : -1);
         const fbEl = document.getElementById("qModalFeedback");
         if (isCorrect) {
           st.status = st.attempts === 1 ? "correct_1" : "correct_2";
-          if (q.type === "mcq" && mcqEls[selectedMcqIdx]) mcqEls[selectedMcqIdx].classList.add("correct-choice");
+          if (activeDdCtrl) activeDdCtrl.setLocked(true, "correct");
+          if ((q.type === "mcq" || isSingleTf) && mcqEls[selectedMcqIdx]) mcqEls[selectedMcqIdx].classList.add("correct-choice");
           fbEl.className = "feedback-box success";
           fbEl.innerHTML = "<strong>Chính xác!</strong> " + escapeHtml(q.explanation || "");
           document.getElementById("submitAnswerBtn").classList.add("hidden");
@@ -1124,7 +1442,8 @@
           contBtn.classList.remove("hidden");
           setTimeout(function () { try { contBtn.focus(); } catch (e) {} }, 40);
         } else if (st.attempts < 2) {
-          if (q.type === "mcq" && mcqEls[selectedMcqIdx]) mcqEls[selectedMcqIdx].classList.add("wrong-choice");
+          if (activeDdCtrl) activeDdCtrl.setLocked(true, "attempt1_wrong");
+          if ((q.type === "mcq" || isSingleTf) && mcqEls[selectedMcqIdx]) mcqEls[selectedMcqIdx].classList.add("wrong-choice");
           fbEl.className = "feedback-box warning";
           fbEl.textContent = 'Chưa chính xác! Bạn còn 1 lượt làm lại, hãy bấm nút "Làm lại" để thử lần 2 nhé!';
           document.getElementById("submitAnswerBtn").classList.add("hidden");
@@ -1134,15 +1453,20 @@
           setTimeout(function () { try { retryBtn.focus(); } catch (e) {} }, 40);
         } else {
           st.status = "wrong";
-          if (q.type === "mcq") {
+          if (activeDdCtrl) activeDdCtrl.setLocked(true, "final_wrong");
+          if (q.type === "mcq" || isSingleTf) {
             if (mcqEls[selectedMcqIdx]) mcqEls[selectedMcqIdx].classList.add("wrong-choice");
-            if (mcqEls[Number(q.answer)]) mcqEls[Number(q.answer)].classList.add("correct-choice");
+            if (correctOptIdx >= 0 && mcqEls[correctOptIdx]) mcqEls[correctOptIdx].classList.add("correct-choice");
           }
           let ansText = q.type === "mcq"
             ? ["A","B","C","D"][Number(q.answer)] + ". " + ((q.options || [])[Number(q.answer)] || "")
             : (q.type === "true_false"
-              ? (q.items || []).map(function (it, i) { return ["a","b","c","d"][i] + ") " + (it.answer ? "Đúng" : "Sai"); }).join(" | ")
-              : String(q.answer || "").split(";")[0]);
+              ? (isSingleTf
+                ? (Boolean(q.items && q.items[0] && q.items[0].answer) ? "Đúng" : "Sai")
+                : (q.items || []).map(function (it, i) { return ["a","b","c","d"][i] + ") " + (it.answer ? "Đúng" : "Sai"); }).join(" | "))
+              : (q.type === "drag_drop" && activeDdCtrl
+                ? activeDdCtrl.getAnswerSummary()
+                : String(q.answer || "").split(";")[0]));
           fbEl.className = "feedback-box danger";
           fbEl.innerHTML = "<strong>Chưa đúng.</strong> Đáp án đúng: <strong>" + escapeHtml(ansText) + "</strong>" +
             (q.explanation ? "<div style='margin-top:6px;'><strong>Lời giải:</strong> " + escapeHtml(q.explanation) + "</div>" : "");
@@ -1162,6 +1486,7 @@
         if (!activeQuestion) return;
         isAnswerLocked = false;
         selectedMcqIdx = null;
+        if (activeDdCtrl) activeDdCtrl.reset();
         setModalInputsLocked(false);
         document.querySelectorAll("#qModalBody .mcq-option").forEach(function (el) { el.classList.remove("selected", "wrong-choice", "correct-choice"); });
         document.querySelectorAll('#qModalBody input[type="radio"]').forEach(function (el) { el.checked = false; });
@@ -1247,23 +1572,32 @@
         const badge = document.getElementById("summaryStatusBadge");
         badge.textContent = evalLabel + " (" + totalCorrect + "/" + total + " câu)";
         badge.className = "result-badge " + (pass ? "pass" : "fail");
-        document.getElementById("summaryStudentInfo").textContent = "Học sinh: " + studentInfo.name + " • Lớp: " + studentInfo.className;
+        const yrSuffix = CFG.schoolYear ? (" • Năm học: " + CFG.schoolYear) : "";
+        document.getElementById("summaryStudentInfo").textContent = (CFG.requireStudentInfo === false)
+          ? ("Chế độ xem tự do" + yrSuffix + " • Tỉ lệ đúng: " + pct + "%")
+          : ("Học sinh: " + studentInfo.name + " • Lớp: " + studentInfo.className + yrSuffix);
         const sec = document.getElementById("summarySection");
         sec.classList.remove("hidden");
         renderMath(sec);
         sec.scrollIntoView({ behavior: "smooth" });
-        lastRecord = {
-          timestamp: new Date().toISOString(),
-          lessonId: CFG.lessonId || "", lessonTitle: CFG.title || "",
-          studentName: studentInfo.name, className: studentInfo.className,
-          firstTryCount: c1, secondTryCount: c2, correctCount: totalCorrect,
-          wrongCount: wrong, totalCount: total, evaluation: evalLabel
-        };
-        sendResultToBackend(lastRecord);
+        if (CFG.requireStudentInfo === false) {
+          document.getElementById("syncStatusNote").textContent = "Chế độ xem tự do (không thu thập thông tin học sinh).";
+          document.getElementById("retrySyncBtn").classList.add("hidden");
+        } else {
+          lastRecord = {
+            timestamp: new Date().toISOString(),
+            lessonId: CFG.lessonId || "", lessonTitle: CFG.title || "",
+            schoolYear: CFG.schoolYear || "",
+            studentName: studentInfo.name, className: studentInfo.className,
+            firstTryCount: c1, secondTryCount: c2, correctCount: totalCorrect,
+            wrongCount: wrong, totalCount: total, evaluation: evalLabel
+          };
+          sendResultToBackend(lastRecord);
+        }
       }
 
       document.getElementById("playPauseBtn").addEventListener("click", function () {
-        if (!studentInfo.name) { document.getElementById("studentModal").classList.remove("hidden"); return; }
+        if (CFG.requireStudentInfo !== false && !studentInfo.name) { document.getElementById("studentModal").classList.remove("hidden"); return; }
         if (activeQuestion) return;
         if (isPaused()) doPlay(); else doPause();
       });
@@ -1324,21 +1658,30 @@
       video.addEventListener("timeupdate", function () { onTick(video.currentTime || 0, video.duration || 0); });
       video.addEventListener("ended", onVideoEnded);
 
+      function getSelectedStudentClass() {
+        const sel = document.getElementById("studentClassSelect");
+        if (sel && !sel.classList.contains("hidden")) return sel.value.trim();
+        return document.getElementById("studentClassInput").value.trim();
+      }
       function startLesson() {
         const name = document.getElementById("studentNameInput").value.trim();
-        const cls = document.getElementById("studentClassInput").value.trim();
+        const cls = getSelectedStudentClass();
         const err = document.getElementById("studentModalError");
-        if (!name || !cls) { err.textContent = "Vui lòng nhập đầy đủ Họ và tên và Lớp."; err.classList.remove("hidden"); return; }
+        if (!name || !cls) { err.textContent = "Vui lòng nhập đầy đủ Họ và tên và chọn/nhập Lớp."; err.classList.remove("hidden"); return; }
         err.classList.add("hidden");
         studentInfo = { name: name, className: cls };
-        document.getElementById("studentDisplayLabel").textContent = name + " • " + cls;
+        document.getElementById("studentDisplayLabel").textContent = name + " • " + cls + (CFG.schoolYear ? (" • " + CFG.schoolYear) : "");
         document.getElementById("studentHeaderPill").classList.remove("hidden");
         document.getElementById("studentModal").classList.add("hidden");
         doPlay();
       }
       document.getElementById("startLessonBtn").addEventListener("click", startLesson);
       document.getElementById("studentNameInput").addEventListener("keydown", function (e) {
-        if (e.key === "Enter") document.getElementById("studentClassInput").focus();
+        if (e.key === "Enter") {
+          const sel = document.getElementById("studentClassSelect");
+          if (sel && !sel.classList.contains("hidden")) sel.focus();
+          else document.getElementById("studentClassInput").focus();
+        }
       });
       document.getElementById("studentClassInput").addEventListener("keydown", function (e) {
         if (e.key === "Enter") startLesson();
@@ -1374,7 +1717,26 @@
           document.title = CFG.title || "VideoQuiz Player";
           document.getElementById("brandLogo").textContent = CFG.logo || "BT";
           document.getElementById("brandTitle").textContent = CFG.title || "Video tương tác";
-          document.getElementById("brandSubtitle").textContent = CFG.subtitle || "";
+          document.getElementById("brandSubtitle").textContent = (CFG.subtitle || "") + (CFG.schoolYear ? ((CFG.subtitle ? " • " : "") + "Năm học " + CFG.schoolYear) : "");
+          if (CFG.schoolYear) {
+            const yb = document.getElementById("studentModalYearBadge");
+            if (yb) { yb.textContent = "Năm học " + CFG.schoolYear; yb.classList.remove("hidden"); }
+          }
+          if (Array.isArray(CFG.classOptions) && CFG.classOptions.length > 0) {
+            const sel = document.getElementById("studentClassSelect");
+            const inp = document.getElementById("studentClassInput");
+            sel.innerHTML = '<option value="">-- Chọn lớp của bạn --</option>';
+            CFG.classOptions.forEach(function (c) {
+              const o = document.createElement("option");
+              o.value = c; o.textContent = c;
+              sel.appendChild(o);
+            });
+            sel.classList.remove("hidden");
+            inp.classList.add("hidden");
+          } else {
+            document.getElementById("studentClassSelect").classList.add("hidden");
+            document.getElementById("studentClassInput").classList.remove("hidden");
+          }
           if (!CFG.hideSeekForStudent) timelineWrap.classList.remove("hidden");
           QUESTIONS.forEach(function (q) { questionStates[q.id] = { status: "pending", attempts: 0 }; });
           renderProgressUI();
@@ -1382,8 +1744,12 @@
           document.getElementById("bootScreen").classList.add("hidden");
           document.getElementById("appTopbar").classList.remove("hidden");
           document.getElementById("appMain").classList.remove("hidden");
-          document.getElementById("studentModal").classList.remove("hidden");
-          setTimeout(function () { try { document.getElementById("studentNameInput").focus(); } catch (e) {} }, 80);
+          if (CFG.requireStudentInfo !== false) {
+            document.getElementById("studentModal").classList.remove("hidden");
+            setTimeout(function () { try { document.getElementById("studentNameInput").focus(); } catch (e) {} }, 80);
+          } else {
+            document.getElementById("studentModal").classList.add("hidden");
+          }
 
           if (VIDEOS.length > 0) loadVideoAt(0, false);
         } catch (err) {
