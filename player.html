@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>VideoQuiz Player — Bài học Video Tương Tác</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
@@ -229,25 +230,57 @@
     .icon-btn:hover { background:rgba(255,255,255,.28); }
     .time-text { font-size:clamp(12.5px, 0.9vw + 5px, 16px); font-variant-numeric:tabular-nums; color:#e2e8f0; }
 
-    /* Fullscreen behavior (Desktop, Tablet, Smart TV) */
+    /* Fullscreen behavior (Phone, Tablet, Desktop, Smart TV - keeps Question Modal ON TOP!) */
+    body.vqs-fs-lock { overflow:hidden !important; height:100vh !important; height:100dvh !important; }
+    #videoWrapper.vqs-pseudo-fs {
+      position:fixed !important;
+      inset:0 !important;
+      width:100vw !important;
+      height:100vh !important;
+      height:100dvh !important;
+      z-index:9000 !important;
+      border-radius:0 !important;
+      background:#000 !important;
+      display:flex !important;
+      flex-direction:column !important;
+      margin:0 !important;
+    }
     #videoWrapper:fullscreen, #videoWrapper:-webkit-full-screen {
       width:100vw;
       height:100vh;
+      height:100dvh;
       display:flex;
       flex-direction:column;
       border-radius:0;
       background:#000;
     }
-    #videoWrapper:fullscreen .video-stage, #videoWrapper:-webkit-full-screen .video-stage {
-      flex:1;
-      max-height:none;
-      aspect-ratio:auto;
-      width:100%;
-      height:100%;
+    #videoWrapper.vqs-pseudo-fs .video-stage,
+    #videoWrapper:fullscreen .video-stage,
+    #videoWrapper:-webkit-full-screen .video-stage {
+      flex:1 1 auto !important;
+      min-height:0 !important;
+      max-height:none !important;
+      aspect-ratio:auto !important;
+      width:100% !important;
+      height:100% !important;
     }
-    #videoWrapper:fullscreen .overlay-in-video, #videoWrapper:-webkit-full-screen .overlay-in-video {
-      position:absolute;
-      inset:0;
+    #videoWrapper.vqs-pseudo-fs .overlay-in-video,
+    #videoWrapper:fullscreen .overlay-in-video,
+    #videoWrapper:-webkit-full-screen .overlay-in-video {
+      position:absolute !important;
+      inset:0 !important;
+      z-index:2147483640 !important;
+    }
+    #videoWrapper.vqs-pseudo-fs .img-lightbox,
+    #videoWrapper:fullscreen .img-lightbox,
+    #videoWrapper:-webkit-full-screen .img-lightbox {
+      position:absolute !important;
+      inset:0 !important;
+      z-index:2147483645 !important;
+    }
+    #videoWrapper.vqs-modal-open iframe,
+    #videoWrapper.vqs-modal-open video {
+      pointer-events:none !important;
     }
 
     /* Progress strip */
@@ -612,7 +645,8 @@
           </div>
           <div class="controls-right">
             <button id="fullscreenBtn" class="icon-btn" type="button" title="Toàn màn hình" aria-label="Toàn màn hình">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+              <svg id="iconFsEnter" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+              <svg id="iconFsExit" class="hidden" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>
             </button>
           </div>
         </div>
@@ -951,11 +985,11 @@
 
         if (v.videoType === "youtube" && v.videoUrl) {
           ytHost.classList.remove("hidden");
-          ytHost.innerHTML = '<div id="ytInner"></div>';
+          const ytCtrl = CFG.hideSeekForStudent ? 0 : 1;
+          const originParam = location.protocol.startsWith("http") ? ("&origin=" + encodeURIComponent(location.origin)) : "";
+          ytHost.innerHTML = '<iframe id="ytInner" width="100%" height="100%" src="https://www.youtube.com/embed/' + encodeURIComponent(v.videoUrl) + '?enablejsapi=1&rel=0&modestbranding=1&playsinline=1&fs=0&disablekb=1&controls=' + ytCtrl + originParam + '" frameborder="0" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>';
           await ensureYtApi();
           ytPlayer = new YT.Player("ytInner", {
-            width: "100%", height: "100%", videoId: v.videoUrl,
-            playerVars: { rel: 0, modestbranding: 1, playsinline: 1, controls: CFG.hideSeekForStudent ? 0 : 1, disablekb: 1 },
             events: {
               onReady: function () {
                 renderTimelineMarkers();
@@ -965,6 +999,14 @@
               onStateChange: function (ev) {
                 updatePlayIcons();
                 if (ev.data === 0) onVideoEnded();
+              },
+              onError: function (ev) {
+                const code = ev ? Number(ev.data) : 0;
+                if (code === 153 || location.protocol === "file:") {
+                  showToast("YouTube chặn phát trên file:// (Lỗi 153). Hãy mở bài qua đường dẫn Link (https://)!", "error");
+                } else if (code === 101 || code === 150) {
+                  showToast("Video YouTube này bị chủ kênh tắt quyền nhúng.", "error");
+                }
               }
             }
           });
@@ -1287,7 +1329,48 @@
         };
       }
 
+      let isPseudoFs = false;
+      function updateFullscreenIcon() {
+        const active = isPseudoFs || Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        const e1 = document.getElementById("iconFsEnter");
+        const e2 = document.getElementById("iconFsExit");
+        if (e1 && e2) {
+          e1.classList.toggle("hidden", active);
+          e2.classList.toggle("hidden", !active);
+        }
+      }
+      function setPseudoFullscreen(on) {
+        isPseudoFs = Boolean(on);
+        const stage = document.getElementById("videoWrapper");
+        if (stage) stage.classList.toggle("vqs-pseudo-fs", isPseudoFs);
+        document.body.classList.toggle("vqs-fs-lock", isPseudoFs);
+        updateFullscreenIcon();
+      }
+      function exitAllFullscreen() {
+        setPseudoFullscreen(false);
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
+        else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+        if (video && video.webkitDisplayingFullscreen && video.webkitExitFullscreen) {
+          try { video.webkitExitFullscreen(); } catch (e) {}
+        }
+      }
+      function ensureQuestionVisibleOverFullscreen() {
+        const stage = document.getElementById("videoWrapper");
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (video && video.webkitDisplayingFullscreen && video.webkitExitFullscreen) {
+          try { video.webkitExitFullscreen(); } catch (e) {}
+          setPseudoFullscreen(true);
+        } else if (fsEl && fsEl !== stage) {
+          if (document.exitFullscreen) document.exitFullscreen().catch(function () {});
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          setPseudoFullscreen(true);
+        }
+      }
+
       function openQuestionModal(q) {
+        ensureQuestionVisibleOverFullscreen();
+        const stage = document.getElementById("videoWrapper");
+        if (stage) stage.classList.add("vqs-modal-open");
         activeQuestion = q;
         selectedMcqIdx = null;
         activeDdCtrl = null;
@@ -1528,6 +1611,8 @@
       document.getElementById("continueVideoBtn").addEventListener("click", function () {
         document.getElementById("imgLightboxModal").classList.add("hidden");
         document.getElementById("questionModal").classList.add("hidden");
+        const stage = document.getElementById("videoWrapper");
+        if (stage) stage.classList.remove("vqs-modal-open");
         activeQuestion = null;
         const dur = getDur();
         const v = getActiveVid();
@@ -1567,6 +1652,7 @@
       function showFinalSummary() {
         if (isSummaryShown) return;
         isSummaryShown = true;
+        exitAllFullscreen();
         const total = QUESTIONS.length;
         let c1 = 0, c2 = 0, wrong = 0;
         const rev = document.getElementById("summaryReviewList");
@@ -1640,13 +1726,31 @@
       });
       document.getElementById("fullscreenBtn").addEventListener("click", function () {
         const stage = document.getElementById("videoWrapper");
-        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
-          if (stage.requestFullscreen) stage.requestFullscreen().catch(function () {});
-          else if (stage.webkitRequestFullscreen) stage.webkitRequestFullscreen();
-          else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (isPseudoFs || fsEl) {
+          exitAllFullscreen();
+          return;
+        }
+        if (stage.requestFullscreen) {
+          const p = stage.requestFullscreen();
+          if (p && typeof p.catch === "function") {
+            p.catch(function () { setPseudoFullscreen(true); });
+          }
+        } else if (stage.webkitRequestFullscreen) {
+          try { stage.webkitRequestFullscreen(); } catch (e) { setPseudoFullscreen(true); return; }
+          setTimeout(function () {
+            if (!document.webkitFullscreenElement) setPseudoFullscreen(true);
+          }, 150);
         } else {
-          if (document.exitFullscreen) document.exitFullscreen().catch(function () {});
-          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          // iPhone / iPad Safari & trình duyệt trong app (Zalo/Messenger): dùng toàn màn hình giữ lớp câu hỏi nổi lên trên!
+          setPseudoFullscreen(true);
+        }
+      });
+      document.addEventListener("fullscreenchange", updateFullscreenIcon);
+      document.addEventListener("webkitfullscreenchange", updateFullscreenIcon);
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && isPseudoFs && !activeQuestion && document.getElementById("imgLightboxModal").classList.contains("hidden")) {
+          setPseudoFullscreen(false);
         }
       });
       timelineBar.addEventListener("click", function (e) {
